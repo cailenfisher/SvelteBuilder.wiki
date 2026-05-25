@@ -1,0 +1,1 @@
+Ongoing, DX and enterprise outcomes focused domain specific research on each key domain module. Pain points, happy points. Solve the problems people are actually having and go the extra mile, give them the experience they want. 
