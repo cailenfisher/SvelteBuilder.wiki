@@ -1,46 +1,69 @@
 ## Why a Custom i18n Toolkit?
 
-SvelteBuilder is strictly a SvelteKit (and eventually plain-Svelte) project. The comparisons below are scoped to that ecosystem.
+<!-- Paste-ready for the GitHub wiki. HTML comments like this one do not render. Resolve or delete each TODO before publishing. -->
 
-The SvelteKit i18n landscape today is anchored by three kinds of tools, each good at what it's built for — but none of them, individually or in combination, gives enterprise applications a single coherent system for *all* translatable content.
+Most applications have two kinds of translatable text. **Interface copy** (navigation, buttons, error messages) ships with the code. **Entity copy** (product names, post titles, descriptions) lives in the database and changes without a deploy. The JavaScript ecosystem generally handles these with two unrelated toolchains.
 
-**[Paraglide JS](https://inlang.com/m/gerre34r/library-inlang-paraglideJs)** is SvelteKit's officially recommended i18n library, and it's excellent at what it does. It's a compile-time, tree-shakable system that turns your message files into typed functions, with advertised bundle-size wins of up to 70% over runtime libraries. For UI strings that ship with your application, it's the strongest option in the ecosystem.
+SvelteBuilder handles both with one addressing scheme and one read API. The read side is published separately as **[[diglossia](https://github.com/cailenfisher/diglossia)](https://github.com/cailenfisher/diglossia)**. Everything else described here (schema, loading, caching, admin) belongs to the SvelteBuilder scaffold.
 
-But Paraglide's own ecosystem documentation names the limit directly: it's a build-time system, so dynamic content — translations that live in a database or CMS and change without a redeploy — isn't something it can address. That's not a flaw; it's a scope decision. It just leaves a gap that every content-heavy application has to fill somewhere else.
+None of the underlying patterns are new. The contribution is narrower: putting both kinds of copy behind the same key, component, and editing surface, in a package a SvelteKit app can adopt without adopting a server framework or CMS.
 
-**[sveltekit-i18n](https://github.com/sveltekit-i18n/lib)** is the closest existing tool to what SvelteBuilder's toolkit aims at. It's runtime, SSR-capable, supports custom data sources (including remote APIs), and does module-based loading so only the relevant translations load per route. If you're building a content-heavy SvelteKit application and don't want Paraglide's build-time constraint, this is the tool you'd reach for today.
+### Prior art
 
-It's a legitimate middle path. What it doesn't provide is an opinionated content model — there's no typed slug + scope + entity-ID addressing, no unified component API that treats UI labels and per-entity content identically, and no answer to the editor-experience question of *where does the content actually live and who manages it*. You get a solid runtime i18n engine; the content architecture is still yours to design.
+**Message libraries.** [[Paraglide JS](https://inlang.com/m/gerre34r/library-inlang-paraglideJs)](https://inlang.com/m/gerre34r/library-inlang-paraglideJs) is the default choice for SvelteKit interface copy, and it is very good at it. It compiles messages into typed, tree-shakable functions. Its own FAQ describes its boundary: it works best when message keys are known at build time. For CMS or other runtime content, it suggests mapping content IDs to generated messages, or having the CMS return content that is already localized. It also notes that a runtime library may fit better when most translations are only known at runtime.
 
-**Older options** like [svelte-i18n](https://github.com/kaisermann/svelte-i18n) (whose own README notes it's awaiting rework "when I find the time and priority") and [typesafe-i18n](https://github.com/ivanhofer/typesafe-i18n) (actively maintained but with some known SvelteKit SSR friction) remain in use but aren't where new SvelteKit projects generally start.
+That is a scope decision, not a flaw. Paraglide can still handle static interface copy alongside SvelteBuilder if you prefer compile-time checking for those strings.
 
-### The gap this creates
+[[sveltekit-i18n](https://github.com/sveltekit-i18n/lib)](https://github.com/sveltekit-i18n/lib) is runtime, SSR-capable, and supports custom loaders, including loaders that fetch from a database. The loader is a way to fetch message dictionaries from somewhere other than files. It does not provide a content model for localized entity rows: no entity addressing, no schema, and no answer to where editors manage the content.
 
-In practice, SvelteKit teams building applications with substantial dynamic content usually end up with one of two architectures:
+**Entity translation.** Storing translated copy in a separate table keyed to the owning row is a well-established pattern:
+- **[[Mobility](https://github.com/shioyama/mobility)](https://github.com/shioyama/mobility)** (Rails) is the most mature general solution. It supports multiple storage backends, fallbacks, and a content locale that is independent of the interface locale.
+- **[[Vendure](https://docs.vendure.io/)](https://docs.vendure.io)** uses a translations relation per entity, closely resembling SvelteBuilder's link tables.
+- **[[Strapi](https://docs.strapi.io/)](https://docs.strapi.io)** offers per-field localization in its i18n plugin.
 
-1. **Split the problem across two systems.** Use Paraglide for UI strings and a headless CMS — Sanity, Storyblok, Directus, DatoCMS, or similar — for content. This is common enough that [SveltyCMS](https://sveltycms.com/) lists it explicitly as a feature: *"Unique separation of UI language (Paraglide) and dynamic Content language."* It works, but it means developers context-switch between two i18n systems with different syntax and failure modes, and editors have to know which system owns which string.
-2. **Use sveltekit-i18n or a hand-rolled `load`-function pattern** and build the content model, fallback logic, scope partitioning, SSR hydration, and component wrapping yourself — often reinventing the same patterns on each new project.
+In each case the pattern lives inside a server framework or CMS and is separate from the interface-copy system.
 
-Neither approach gives you a single component API that works the same for `<LocalText slug="nav.home" />` and `<LocalText slug="blog.post.42.title" />`. Neither gives editors one place to manage all translatable content in the application.
+**Convergent approaches.** [[@sylphx/rosetta](https://www.npmjs.com/package/@sylphx/rosetta)](https://www.npmjs.com/package/@sylphx/rosetta) comes from the other direction: it stores interface strings in the database, keyed by hash and machine-translated. It does not model entity content, but it is evidence that others are also moving translation storage out of JSON files.
 
-### What SvelteBuilder does instead
+### What this leaves teams doing
 
-SvelteBuilder's i18n toolkit treats *all* translatable content as runtime, database-backed content — UI labels included. This is a deliberate tradeoff: Paraglide's compile-time model is measurably faster on synthetic benchmarks, but for the authenticated, application-shaped workloads SvelteBuilder targets, the difference disappears into the noise of auth checks, data fetches, and dashboard bundles. What you get in exchange is substantial:
+SvelteKit teams with substantial database-backed content often end up with one of two architectures:
 
-- **One component, one API, one mental model.** `<LocalText slug="nav.home" />` and `<LocalText slug="blog.post.42.title" />` are genuinely the same thing. Developers never have to decide which system a string belongs in.
-- **One admin UI for editors.** Product copy, error messages, button labels, and blog posts all live in the same place. Changing a label is not a deploy.
-- **Typed addressing with real semantics.** Slug + scope + optional entity ID is a first-class model, not a string-munging convention layered on top of a generic cache or a pair of unrelated systems.
-- **Standards-based formatting, no reinvention.** ICU MessageFormat is the industry standard for pluralization, select/gender rules, and locale-correct number and date formatting. SvelteBuilder uses `intl-messageformat` for that layer rather than rolling its own — the same engine that underpins `svelte-i18n` and `@sveltekit-i18n/parser-icu`. Translators using Lokalise, Phrase, Crowdin, or Transifex get syntax they already know.
-- **SSR-first, not SSR-compatible.** The active locale's dictionary is embedded in the initial HTML payload. First paint is fully translated, with no loading states and no flash of untranslated slugs.
-- **Scope partitioning and edge caching** keep the runtime cost low. Routes declare the scopes they need; the global scope plus declared scopes are what gets shipped. Locale payloads are highly cacheable at the edge, with tag-based invalidation when editors publish changes.
-- **Pluggable data sources.** The same component and load patterns work against Supabase today, Drizzle later, or a custom API — without changing anything in the component layer.
+1. **Two systems.** Paraglide for interface copy, plus a headless CMS or hand-built tables for content. This works, but developers use two APIs with different failure modes, and editors have to know which system owns which string.
+2. **One runtime engine plus a hand-built content model.** sveltekit-i18n or a custom `load` pattern, with fallback logic, scope partitioning, SSR hydration, and component wrapping rebuilt per project.
 
-The goal isn't to compete with Paraglide on UI string benchmarks, and it isn't to duplicate sveltekit-i18n's runtime engine. It's to stop treating the dynamic-content side of i18n as a second-class problem that every SvelteKit team has to architect from scratch — and to give editors and developers a single, coherent system for everything translatable in the application.
+Neither gives you one component that reads interface copy and entity copy the same way.
 
-### Why build on intl-messageformat rather than i18next?
+### What SvelteBuilder does
 
-[i18next](https://www.i18next.com/) is the dominant framework-agnostic runtime i18n library in the JavaScript ecosystem, and it's a reasonable candidate to build on. We chose `intl-messageformat` instead for three reasons:
+All translatable content is runtime, database-backed content, interface labels included.
 
-1. **Shape fit.** i18next is a *framework* — it wants to own the dictionary, the loading, the caching, the detection, and the namespacing. That model is excellent when your content is static JSON files in a repo; it's an impedance mismatch when your content is database-backed with entity-scoped rows. `intl-messageformat` is a *primitive* — it takes a message and returns a formatted string, nothing more. The opinionated layers above it are the whole point of SvelteBuilder's toolkit, so owning them directly is the right tradeoff.
-2. **Bundle weight.** i18next core runs around 15 kB gzipped before plugins. `intl-messageformat` is tree-shakeable with `sideEffects: false` and lands closer to 20–30 kB gzipped in a realistic build — but that's the only formatting dependency. With i18next you'd pay its cost *and* still need most of the same content-layer code on top.
-3. **Extractable library.** The toolkit is meant to ship as a standalone NPM package by Phase 3. A thin ICU-formatter dependency is a cleaner base than a full i18n framework when other projects want to adopt just the content model.
+- **One addressing scheme.** Every string is addressed by `slug`, an optional `scope` (the owning table or model), and an optional `entityId`:
+  ```svelte
+  <LocalText slug="nav.home" />
+  <LocalText slug="title" scope="post" entityId={post.id} />
+  ```
+  Developers do not decide which system a string belongs to.
+- **Copy is not a deploy.** Interface labels and entity copy live in the same tables (`local_text`, `local_text_link`). Domain tables carry no `name`, `title`, or `description` columns; copy links to rows by scope and entity ID.
+- **One editing surface.** *Planned (Phase 2):* a single admin UI for all translatable content. <!-- TODO: update status when the admin UI ships. -->
+- **SSR-first.** The active locale's dictionary is loaded server-side and embedded in the initial HTML, so first paint is translated. *Known issue:* a first-render hydration edge case is being tracked on the roadmap. <!-- TODO: remove once the sentinel issue is fixed. -->
+- **Scoped payloads.** Routes declare the scopes they need; the global scope plus declared scopes are loaded, and entity copy can be merged in on navigation (`merge()` in diglossia). <!-- TODO: state which parts of edge caching and tag-based invalidation ship today versus design intent. -->
+- **Standard formatting.** ICU MessageFormat, via `intl-messageformat`, handles plurals, select, and locale-aware numbers and dates. Translators using Lokalise, Phrase, Crowdin, or Transifex get syntax they already know. <!-- TODO: say whether formatting happens in diglossia or in the scaffold. -->
+- **Replaceable data layer.** diglossia does no fetching; it resolves lookups from a payload it is given. The scaffold builds that payload from Supabase (SuperPrototype) or Drizzle (Native).
+
+### Tradeoffs
+
+These are deliberate, and some are open.
+
+- **Performance.** Compile-time messages are faster than runtime lookups. This has not been benchmarked here. The bet is that, for authenticated, application-shaped workloads, the difference is small next to auth checks, data fetches, and application bundles. <!-- TODO: replace with numbers once measured. -->
+- **Every label is a row.** Editors change copy without a deploy, but you lose file-based review of copy changes in git. Translation-management tools need an export/import path. <!-- TODO: note whether one exists or is planned. -->
+- **No `name`/`title` columns.** Ad hoc SQL and reporting need a join to read human-readable values, and a row with no linked copy has no readable identity in the database. <!-- TODO: state the mitigation (views, required default-locale copy, a slug column, etc.). -->
+- **One locale for interface and content.** Mobility deliberately lets these differ, for example an English interface showing French content. diglossia currently resolves against a single user locale plus a fallback. <!-- TODO: confirm, and say whether this is intended. -->
+- **No compile-time key checking.** Paraglide catches a mistyped key at build time; runtime slugs do not. <!-- TODO: note any codegen or lint rule, or state it plainly as a gap. -->
+
+### Why intl-messageformat rather than [i18next](https://www.i18next.com/)?
+
+[i18next](https://www.i18next.com/) is the dominant framework-agnostic runtime i18n library and a reasonable foundation. We chose `intl-messageformat` for two reasons:
+
+1. **Shape fit.** i18next is a framework. It wants to own the dictionary, loading, caching, detection, and namespacing, which works well for static JSON in a repo but fits poorly with database-backed, entity-scoped rows. `intl-messageformat` is a primitive: it takes a message and returns a formatted string. The layers above it are the point of this toolkit, so owning them directly is the right tradeoff.
+2. **Extractability.** The read layer now ships on its own as diglossia. A single formatting primitive is a cleaner base for that than a full i18n framework that other projects would have to adopt alongside it.
