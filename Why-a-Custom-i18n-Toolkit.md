@@ -4,26 +4,26 @@
 
 Most applications have two kinds of translatable text. **Interface copy** (navigation, buttons, error messages) ships with the code. **Entity copy** (product names, post titles, descriptions) lives in the database and changes without a deploy. The JavaScript ecosystem generally handles these with two unrelated toolchains.
 
-SvelteBuilder handles both with one addressing scheme and one read API. The read side is published separately as **[[diglossia](https://github.com/cailenfisher/diglossia)](https://github.com/cailenfisher/diglossia)**. Everything else described here (schema, loading, caching, admin) belongs to the SvelteBuilder scaffold.
+SvelteBuilder handles both with one addressing scheme and one read API. The read side is published separately as **[diglossia](https://github.com/cailenfisher/diglossia)**. Everything else described here (schema, loading, caching, admin) belongs to the SvelteBuilder scaffold.
 
 None of the underlying patterns are new. The contribution is narrower: putting both kinds of copy behind the same key, component, and editing surface, in a package a SvelteKit app can adopt without adopting a server framework or CMS.
 
 ### Prior art
 
-**Message libraries.** [[Paraglide JS](https://inlang.com/m/gerre34r/library-inlang-paraglideJs)](https://inlang.com/m/gerre34r/library-inlang-paraglideJs) is the default choice for SvelteKit interface copy, and it is very good at it. It compiles messages into typed, tree-shakable functions. Its own FAQ describes its boundary: it works best when message keys are known at build time. For CMS or other runtime content, it suggests mapping content IDs to generated messages, or having the CMS return content that is already localized. It also notes that a runtime library may fit better when most translations are only known at runtime.
+**Message libraries.** [Paraglide JS](https://inlang.com/m/gerre34r/library-inlang-paraglideJs) is the default choice for SvelteKit interface copy, and it is very good at it. It compiles messages into typed, tree-shakable functions. Its own FAQ describes its boundary: it works best when message keys are known at build time. For CMS or other runtime content, it suggests mapping content IDs to generated messages, or having the CMS return content that is already localized. It also notes that a runtime library may fit better when most translations are only known at runtime.
 
 That is a scope decision, not a flaw. Paraglide can still handle static interface copy alongside SvelteBuilder if you prefer compile-time checking for those strings.
 
-[[sveltekit-i18n](https://github.com/sveltekit-i18n/lib)](https://github.com/sveltekit-i18n/lib) is runtime, SSR-capable, and supports custom loaders, including loaders that fetch from a database. The loader is a way to fetch message dictionaries from somewhere other than files. It does not provide a content model for localized entity rows: no entity addressing, no schema, and no answer to where editors manage the content.
+[sveltekit-i18n](https://github.com/sveltekit-i18n/lib) is runtime, SSR-capable, and supports custom loaders, including loaders that fetch from a database. The loader is a way to fetch message dictionaries from somewhere other than files. It does not provide a content model for localized entity rows: no entity addressing, no schema, and no answer to where editors manage the content.
 
 **Entity translation.** Storing translated copy in a separate table keyed to the owning row is a well-established pattern:
-- **[[Mobility](https://github.com/shioyama/mobility)](https://github.com/shioyama/mobility)** (Rails) is the most mature general solution. It supports multiple storage backends, fallbacks, and a content locale that is independent of the interface locale.
-- **[[Vendure](https://docs.vendure.io/)](https://docs.vendure.io)** uses a translations relation per entity, closely resembling SvelteBuilder's link tables.
-- **[[Strapi](https://docs.strapi.io/)](https://docs.strapi.io)** offers per-field localization in its i18n plugin.
+- **[Mobility](https://github.com/shioyama/mobility)** (Rails) is the most mature general solution. It supports multiple storage backends, fallbacks, and a content locale that is independent of the interface locale.
+- **[Vendure](https://docs.vendure.io/)** uses a translations relation per entity, closely resembling SvelteBuilder's link tables.
+- **[Strapi](https://docs.strapi.io/)** offers per-field localization in its i18n plugin.
 
 In each case the pattern lives inside a server framework or CMS and is separate from the interface-copy system.
 
-**Convergent approaches.** [[@sylphx/rosetta](https://www.npmjs.com/package/@sylphx/rosetta)](https://www.npmjs.com/package/@sylphx/rosetta) comes from the other direction: it stores interface strings in the database, keyed by hash and machine-translated. It does not model entity content, but it is evidence that others are also moving translation storage out of JSON files.
+**Convergent approaches.** [@sylphx/rosetta](https://www.npmjs.com/package/@sylphx/rosetta) comes from the other direction: it stores interface strings in the database, keyed by hash and machine-translated. It does not model entity content, but it is evidence that others are also moving translation storage out of JSON files.
 
 ### What this leaves teams doing
 
