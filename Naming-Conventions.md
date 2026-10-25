@@ -5,392 +5,317 @@
 
 ---
 
-## Why Naming Matters: Holistic User Experience
+## The rule
 
-Naming is not a cosmetic concern. It is the connective tissue between the database, the code, and the interface — and therefore between developer experience (DX) and user experience (UX).
+**One concept, one name, every layer.** A concept has exactly one name, and it is used unchanged from the table to the type, the data module, the route, the component, the CSS class, the copy key, and the label the user reads. Only the letter case changes between layers, and each layer uses its platform's standard case.
 
-The principle here is **holistic user experience**: the best UX starts with idiomatic consistency from the data up. When an entity is called the same thing in the table, the type, the component, the route, and the label the user reads, there is no translation tax. Nobody — not a developer six months from now, not the user reading a confirmation message — has to reconcile competing vocabularies. Clear, hyper-consistent language across every layer is what makes a product feel coherent rather than assembled.
+This is about the people on both ends. A developer six months from now and a user reading a confirmation message should never have to reconcile two vocabularies for one thing. Clear, hyper-consistent language from the data up is what makes a product feel coherent rather than assembled.
 
-So these conventions are not arbitrary style rules. They exist to keep one name for one concept, end to end.
+Casing is the easy part, and a linter can check it. The hard part is semantics: choosing the one true name for each concept and refusing every shortcut away from it. Before introducing a new noun, check whether the concept already has a name somewhere in the stack.
 
-Two themes run through everything below:
+Four habits follow from the rule:
 
-1. **Singular by default.** A name describes *one* of a thing. We use the singular form everywhere it is technically possible. The single deliberate exception is REST endpoint paths (see below).
-2. **Spell it out.** Abbreviations cost more in ambiguity than they save in keystrokes. Autocomplete makes length cheap. Full words are the default; `ID` is the rare sanctioned exception.
-
----
-
-## Quick Reference
-
-| Layer | Thing | Convention | Example |
-| --- | --- | --- | --- |
-| SQL | Table | `singular`, `snake_case` | `user_account` |
-| SQL | Column | `snake_case` | `email_address` |
-| SQL | Primary key | `id` | `id` |
-| SQL | Foreign key | `<singular_table>_id` | `user_account_id` |
-| SQL | Timestamp | `_at` suffix | `created_at` |
-| SQL | Index / constraint | prefixed, descriptive | `idx_user_account_email` |
-| API | REST path | `plural`, `kebab-case` | `/user-accounts` |
-| API | JSON key | `camelCase` | `emailAddress` |
-| TS/JS | Variable / function | `camelCase` | `userAccount`, `loadUser` |
-| TS/JS | Class | `PascalCase` | `EventScheduler` |
-| TS/JS | Type / interface / enum | `PascalCase`, singular, no prefix | `UserAccount`, `Locale` |
-| TS/JS | Enum value | `PascalCase` | `Status.Active` |
-| TS/JS | Constant | `SCREAMING_SNAKE_CASE` | `MAX_RETRY_COUNT` |
-| Svelte | Component | `PascalCase.svelte` | `UserCard.svelte` |
-| Svelte | Route folder | `kebab-case` | `user-account/` |
-| Files | Non-component module | `kebab-case.ts` | `format-date.ts` |
-| CSS | Class | `kebab-case` (BEM) | `card__title--active` |
-| CSS | Custom property | `--kebab-case` | `--color-primary` |
-| HTML | Attribute / `data-*` | `kebab-case` | `data-user-id` |
+1. **Singular, everywhere.** A name describes one of a thing: tables, types, routes, endpoint paths, folders, components, modules, copy keys. Only a variable or constant holding a collection is plural (`const inboundReceipts: InboundReceipt[]`).
+2. **Spell it out.** No abbreviations. Autocomplete makes length cheap; ambiguity is expensive.
+3. **Never drop the parent concept.** A child concept keeps its full name in every layer: `article_byline` is `ArticleBylineList`, never `BylineList`. A shorter everyday name is drift, not a nickname.
+4. **Group by concept.** Every layer that has folders is organized by concept, not by file kind.
 
 ---
 
-## SQL / Database
+## One concept through every layer
 
-### Tables — singular
+`inbound_receipt` in the logistic module:
 
-Tables are named in the **singular** with `snake_case`. A table describes a single entity; a row *is* one of that entity, and the name maps cleanly to its TypeScript type.
+| Layer | Name |
+| --- | --- |
+| Table | `inbound_receipt` |
+| Child table | `inbound_receipt_line` |
+| Enum | `inbound_receipt_status`, values declared once in `INBOUND_RECEIPT_STATUSES` |
+| Schema file | `schema/inbound-receipt.ts`, `schema/inbound-receipt-status.ts` |
+| Type | `InboundReceipt`, `InboundReceiptLine`, `InboundReceiptStatus` |
+| Composite type | `InboundReceiptWithCopy` |
+| Data module | `inbound-receipt.ts`: `listInboundReceipt`, `getInboundReceipt` |
+| Child data module | `inbound-receipt-line.ts`: `addInboundReceiptLine` |
+| Route | `/admin/logistic/inbound-receipt`, `/admin/logistic/inbound-receipt/[id]` |
+| View-model type | `InboundReceiptListView`, `InboundReceiptDetailView` |
+| Component folder | `InboundReceipt/` |
+| Component | `InboundReceipt/InboundReceiptCard.svelte` |
+| Stylesheet | `InboundReceipt/inbound-receipt.css` |
+| CSS class | `.inbound-receipt-card`, `.inbound-receipt-card__supplier` |
+| Screen class | `.inbound-receipt-list-screen` |
+| Copy key | `logistic.inbound_receipt.title`, `logistic.inbound_receipt.expected_at` |
+| UI label | "Inbound receipts" |
 
-```sql
-create table user_account (
-  id            uuid primary key default gen_random_uuid(),
-  email_address text not null,
-  display_name  text not null,
-  created_at    timestamptz not null default now()
-);
-```
-
-> A table describes a single entity. A row *is* one of that entity, and the name maps cleanly to its TypeScript type (`user_account` → `UserAccount`). This is the foundation of consistency from the data up.
-
-Avoid SQL reserved words as bare table names. Because `user` is reserved in PostgreSQL, prefer a qualified singular name like `user_account` rather than reaching for the plural `users` as a workaround.
-
-### Columns
-
-Columns are `snake_case` and singular unless the column genuinely holds a collection.
-
-Per preference, **no `is_` / `has_` prefixes** on boolean columns. Name the state directly:
-
-```sql
-active        boolean not null default true   -- not is_active
-email_verified boolean not null default false  -- not has_verified_email
-```
-
-The `_at` **suffix is retained** for timestamps, as it reads as a natural-language clause rather than a type prefix:
-
-```sql
-created_at    timestamptz not null default now()
-updated_at    timestamptz
-deleted_at    timestamptz
-published_at  timestamptz
-```
-
-### Primary and foreign keys
-
-The primary key is always `id`. A foreign key is the **singular** referenced table name plus `_id`:
-
-```sql
-create table event_session (
-  id              uuid primary key default gen_random_uuid(),
-  user_account_id uuid not null references user_account (id),
-  title           text not null,
-  starts_at       timestamptz not null
-);
-```
-
-### Junction tables
-
-A join table is named for both singular entities it links, joined with an underscore, in a stable alphabetical order:
-
-```sql
-create table event_session_attendee (
-  event_session_id uuid not null references event_session (id),
-  user_account_id  uuid not null references user_account (id),
-  registered_at    timestamptz not null default now(),
-  primary key (event_session_id, user_account_id)
-);
-```
-
-### Indexes and constraints
-
-Give indexes and constraints predictable, descriptive names so they are self-documenting in migration diffs:
-
-```sql
-idx_user_account_email_address   -- index
-fk_event_session_user_account_id -- foreign key
-uq_user_account_email_address    -- unique constraint
-```
+Every new concept should fill this table the same way. If one row needs a different word, the concept's name is wrong, or the row is.
 
 ---
 
-## API / REST
+## Case by layer
 
-### Endpoint paths — the one plural exception
-
-REST endpoint paths use **plural**, lowercase, `kebab-case` nouns. This is the single deliberate concession away from singular: a collection endpoint genuinely returns many resources, and `GET /user-accounts` is the near-universal idiom that consumers expect.
-
-```
-GET    /user-accounts
-GET    /user-accounts/42
-POST   /user-accounts
-GET    /user-accounts/42/event-sessions
-```
-
-The HTTP method is the verb — do not put verbs in paths (`/get-user-accounts` is wrong).
-
-### JSON payload keys — `camelCase`
-
-JSON keys are `camelCase`. The payload drops directly into JavaScript/TypeScript, so matching the language's variable convention keeps consumer code clean. Keys are singular unless the value is a collection.
-
-```json
-{
-  "id": "8f3a...",
-  "emailAddress": "ada@example.com",
-  "displayName": "Ada",
-  "createdAt": "2026-05-20T12:00:00Z",
-  "eventSessions": [
-    { "id": "1c2d...", "title": "Keynote", "startsAt": "2026-06-01T09:00:00Z" }
-  ]
-}
-```
-
-Because the database uses `snake_case` and the wire uses `camelCase`, convert case at the serialization boundary — one consistent transformation, applied in one place.
-
-### Query parameters
-
-Query parameters are `camelCase`, matching the JSON body style: `?pageSize=20&sortBy=createdAt`.
-
----
-
-## TypeScript & JavaScript
-
-Follow the standard ECMAScript idiom, with the preferences below layered on top.
-
-### Casing by kind
-
-| Kind | Convention | Example |
+| Layer | Case | Example |
 | --- | --- | --- |
-| Variable, function, method | `camelCase` | `userAccount`, `loadEventSession()` |
-| Class | `PascalCase` | `EventScheduler` |
-| Type, interface, enum | `PascalCase` | `UserAccount`, `Locale` |
-| Enum member | `PascalCase` | `SessionStatus.Active` |
-| True constant | `SCREAMING_SNAKE_CASE` | `MAX_UPLOAD_SIZE` |
-| Generic type parameter | single capital, or `PascalCase` | `T`, or `Data` |
+| SQL table, column, enum, enum value | `snake_case` | `inbound_receipt`, `expected_at`, `in_progress` |
+| Route segment, REST path | `kebab-case` | `/inbound-receipt/42` |
+| Type, component | `PascalCase` | `InboundReceipt`, `InboundReceiptCard` |
+| Variable, function, prop, JSON key | `camelCase` | `inboundReceipt`, `listInboundReceipt()` |
+| True constant | `SCREAMING_SNAKE_CASE` | `INBOUND_RECEIPT_STATUSES` |
+| Component file | `PascalCase.svelte` | `InboundReceiptCard.svelte` |
+| Any other file | `kebab-case` | `inbound-receipt.ts`, `inbound-receipt.css` |
+| CSS class | `kebab-case`, BEM | `.inbound-receipt-card__supplier` |
+| CSS custom property | `--kebab-case` | `--brand` |
+| HTML attribute, `data-*` | `kebab-case` | `data-state` |
+| Copy key | `snake_case` segments joined by `.` | `logistic.inbound_receipt.title` |
 
-### Types — singular, meaningful, no prefix
+---
 
-Type and interface names are **singular** `PascalCase`. **No `I` prefix** on interfaces and **no `T` prefix** on type parameters or aliases. The name is just the meaningful concept:
-
-```ts
-// Good
-type Locale = 'en' | 'fr' | 'de';
-type LocalText = Record<Locale, string>;
-
-interface UserAccount {
-  id: string;
-  emailAddress: string;
-  displayName: string;
-  createdAt: string;
-}
-
-// Avoid
-interface IUserAccount { /* ... */ }   // no I prefix
-type TLocale = 'en' | 'fr';            // no T prefix
-type UserAccounts = UserAccount[];     // name the type singular; pluralize the variable
-```
-
-A variable holding many of a thing is pluralized at the *variable*, not the type: `const userAccounts: UserAccount[]`.
-
-Generic parameters may stay as single capitals (`T`, `K`, `V`) for small generic utilities, or use a plain `PascalCase` word (`Data`, `Error`) when that aids readability — but never a `T`-prefixed hybrid like `TData`.
-
-### Booleans — no `is` / `has` prefix
-
-Consistent with the database, boolean variables and properties name the state directly rather than using an `is` / `has` / `should` prefix:
-
-```ts
-// Good
-let active = true;
-let emailVerified = false;
-const menuOpen = false;
-
-// Avoid
-let isActive = true;
-let hasVerifiedEmail = false;
-```
-
-For functions that *return* a boolean, prefer a name that reads as a predicate without a type-style prefix — e.g. `canEditSession(user)` or `sessionHasEnded(session)` — choosing wording that stays a clear yes/no question.
+## Words
 
 ### No abbreviations
 
-Spell words out. Autocomplete makes length free, and full words remove ambiguity.
+Spell every word out: `configuration`, not `config`; `navigation`, not `nav`; `image`, not `img`; `button`, not `btn`.
 
-```ts
-// Good
-const userConfiguration = loadUserConfiguration();
-function calculateRegistrationTotal() { /* ... */ }
+The sanctioned exceptions are tokens so universal that the short form *is* the word:
 
-// Avoid
-const usrCfg = loadUsrCfg();
-function calcRegTot() { /* ... */ }
+- `id`, `url`, `http`, `api`, `html`
+- the size scale `xs`, `sm`, `md`, `lg`, `xl`
+- a domain's own term, when the domain uses the short form (`sku`)
+
+### Acronyms are words
+
+Capitalize only the first letter, per the Google JavaScript Style Guide: `HtmlParser`, `getHttpUrl`, `userAccountId`. Never `HTMLParser`, `getHTTPURL` or `userAccountID`.
+
+### Booleans name a state
+
+No `is`, `has` or `should` prefix, in any layer: `active`, `email_verified`, `menuOpen`. A function that answers a yes/no question reads as one: `canEditArticle(article)`.
+
+### One word per idea
+
+Across every module, the same idea uses the same word:
+
+| Idea | Word | Not |
+| --- | --- | --- |
+| A finished lifecycle state | `completed` | `complete`, `done` |
+| A moment something happens | `<thing>_at` | `<thing>_date`, `<thing>_time` |
+| A moment something stops applying | `<thing>_expires_at` | `<thing>_until` |
+| Manual ordering of sibling rows | `position` | `ordinal`, `sort_order` |
+| Severity of something gone wrong | `danger` | `error` |
+
+Add to this table rather than introducing a second word.
+
+### No generic names, code names or reused suffixes
+
+- Domain code never uses `Item`, `Thing`, `Data`, `Info`, `Wrapper`, `Container`, `Manager`, `Helper` or `Stuff`. If a domain noun doesn't come to mind, the concept isn't understood yet.
+- Comments, identifiers and docs use the real, current name of a thing, never an internal nickname or a former name.
+- A suffix means one kind of thing. `View` is a view-model type, so no component is a `…View`.
+
+### UI text
+
+User-facing text is natural language, so it may be plural ("Inbound receipts"), but it uses the full concept name in headings, navigation and page titles. A short verb is fine on a button ("Receive"), because it names an action, not the concept.
+
+---
+
+## Database
+
+### Tables and columns
+
+Tables are singular `snake_case`. A row *is* one of the entity, and the name maps directly to its type (`inbound_receipt` → `InboundReceipt`). Avoid reserved words as bare names: `user_account`, not `user` or `users`.
+
+```sql
+create table inbound_receipt (
+  id           integer generated always as identity primary key,
+  supplier_id  integer references supplier (id),
+  status       inbound_receipt_status not null default 'pending',
+  expected_at  timestamptz,
+  received_at  timestamptz,
+  created_at   timestamptz not null default now()
+);
 ```
 
-The sole sanctioned exception is **`ID`**, which is universally understood: `userId`, `sessionId`. Other genuinely universal tokens that are arguably not abbreviations at all (`url`, `http`, `api`) remain acceptable.
+- The primary key is always `id`.
+- A foreign key is the referenced table's name plus `_id`: `supplier_id`, `user_account_id`.
+- Timestamps end in `_at`.
+- **No copy columns.** Domain tables never carry `name`, `title`, `label` or `description`. User-facing text lives in local text, keyed by the table name and row id.
 
-### Acronym casing
+### Enums
 
-Treat an acronym as an ordinary word — capitalize only the first letter in the relevant casing scheme. This follows the Google JavaScript Style Guide.
+An enum is named `<table>_<column>` (`inbound_receipt_status`), and its values are `snake_case` (`in_progress`). The values are declared once, as a constant, and everything else derives from that declaration: the database enum, the TypeScript type, and any runtime list used for filters or validation.
 
 ```ts
-// Good
-function getHttpUrl() { /* ... */ }
-const apiKey = '...';
-class HtmlParser { /* ... */ }
-
-// Avoid
-function getHTTPURL() { /* ... */ }
-class HTMLParser { /* ... */ }
+export const INBOUND_RECEIPT_STATUSES = ['pending', 'partial', 'completed', 'cancelled'] as const;
+export type InboundReceiptStatus = (typeof INBOUND_RECEIPT_STATUSES)[number];
 ```
 
-### Constants
+### Join tables
 
-Reserve `SCREAMING_SNAKE_CASE` for genuine compile-time, never-changing constants. A value that merely happens not to be reassigned (`const user = ...`) stays `camelCase`.
+A join table puts the owning concept first: `article_topic`, `article_section`. When the relationship is a concept in its own right, it takes that concept's name: a subscriber's link to a newsletter is a `newsletter_subscription`.
 
-```ts
-const MAX_RETRY_COUNT = 3;
-const DEFAULT_LOCALE: Locale = 'en';
+### Indexes and constraints
+
+Prefix, table, then the full column names, `_id` included:
+
+```sql
+idx_inbound_receipt_supplier_id
+idx_role_assignment_user_account_id
+uq_live_coverage_article_id
 ```
 
 ---
 
-## Svelte
+## Server and API
 
-### Components — `PascalCase`
+### Data modules
 
-Component files are `PascalCase.svelte`, and the filename matches the component:
+Each table has one data module, named like its schema file (`inbound-receipt.ts`). A function lives in the module of the table its query starts from, and is named for a verb plus the full, singular concept name:
 
-```
-UserCard.svelte
-EventSessionList.svelte
-LocaleSwitcher.svelte
-```
-
-Component names are singular unless the component is inherently about a collection (`EventSessionList` is a list, so the `List` noun carries the plurality — the entity part, `EventSession`, stays singular).
-
-### Routes — `kebab-case`
-
-SvelteKit route directories are `kebab-case`. Route segments that represent a resource take the singular form, consistent with the rest of the stack:
-
-```
-src/routes/
-  user-account/
-    [id]/
-      +page.svelte
-      +page.server.ts
-  event-session/
-    [id]/
-      +page.svelte
+```ts
+listInboundReceipt(supabase, filter)
+getInboundReceipt(supabase, id)
+addInboundReceiptLine(supabase, line)
 ```
 
-The `+page`, `+layout`, `+server`, `+error` files and their `.server` / `.ts` variants are framework-mandated — the `+` prefix and these names are fixed by SvelteKit and are not a convention you choose.
+The data module converts `snake_case` to `camelCase` once. Nothing downstream of it sees `snake_case`.
 
-### Props, state, and events
+### REST paths
 
-- Props and `$state` / `$derived` variables are `camelCase`, following the JS variable convention: `export let userAccount;` or `let { userAccount } = $props();`.
-- Booleans among props follow the no-prefix rule: a prop is `open`, not `isOpen`.
-- Custom event names dispatched from a component are `camelCase`: `dispatch('sessionSelect', ...)`.
-
-### Non-component modules
-
-Plain `.ts` / `.js` modules — utilities, stores, server logic — use `kebab-case` filenames:
+Singular `kebab-case` nouns. The HTTP method is the verb, so paths never contain one.
 
 ```
-format-date.ts
-flatten-dictionary.ts
-get-content-by-slug.ts
-locale.ts
+GET    /api/inbound-receipt
+GET    /api/inbound-receipt/42
+POST   /api/inbound-receipt
+GET    /api/inbound-receipt/42/inbound-receipt-line
 ```
 
-A module that exports a single dominant class or type may instead be named for it in `PascalCase` (`UserAccount.ts`), but the default for utility modules is `kebab-case`.
+### Form fields
+
+A form field's `name` is the column it writes: `name="supplier_id"`, `name="expected_at"`. The same word reaches the database unchanged.
 
 ---
 
-## HTML
+## TypeScript
 
-### Attributes
+- **Types are singular and unprefixed:** `InboundReceipt`, never `IInboundReceipt`, `TInboundReceipt` or `InboundReceipts`.
+- **Entity types derive from the schema** (`typeof inboundReceipt.$inferSelect`). They aren't written by hand.
+- **Composite types** name the concept, then what's attached: `PickTaskWithLines`, `SupplierWithCopy`.
+- **View-model types** name the concept, the screen and the `View` suffix: `InboundReceiptDetailView`.
+- **Generic parameters** are a single capital (`T`) or a plain word (`Row`), never a hybrid like `TData`.
+- **Single-letter names** are allowed only as one-line lambda parameters (`rows.map((r) => r.id)`).
+- **Constants** in `SCREAMING_SNAKE_CASE` are reserved for true constants. A value that just isn't reassigned is `camelCase`.
 
-HTML attributes are `kebab-case`, as required by the HTML specification — this includes `data-*` and `aria-*` attributes:
+---
 
-```html
-<button data-session-id="42" aria-label="Register for session">
-  Register
-</button>
+## Components
+
+### Extract on concept boundaries
+
+If a block of markup or logic can be named with a single domain noun phrase, it becomes its own component, even if it will only ever have one consumer. A parent should read as a composition of intention-revealing names. Reuse is a bonus, not the reason to extract.
+
+Don't extract on visual grounds alone. A styled wrapper with no concept behind it stays where it is.
+
+### Names are hierarchical
+
+A component's name is built the same way at every depth:
+
+```
+<ParentConcept><Qualifier?><Role>
 ```
 
-### `data-*` attributes and the DOM
+The parent concept comes first, then any qualifier, then the role. Each level of nesting extends the name of the level above it:
 
-A `data-*` attribute is written `kebab-case` in markup but read back as `camelCase` through the `dataset` API. The platform performs this conversion automatically:
+```
+InboundReceipt/                          a concept folder in the package
+  InboundReceiptCard.svelte
+  InboundReceiptList.svelte
+  InboundReceiptSummary.svelte
 
-```html
-<article data-user-account-id="8f3a"></article>
+inbound-receipt/[id]/                    the detail route
+  +page.svelte
+  InboundReceiptDetailHeader.svelte
+  InboundReceiptLineTable.svelte
+  InboundReceiptLineAddForm.svelte
+  InboundReceiptLineReceiveForm.svelte
 ```
 
-```ts
-element.dataset.userAccountId; // "8f3a"
-```
+- **Every concept gets a folder**, named after it. No flat component directories. A component bound to one route (it posts to that page's actions or builds its links) sits beside that route instead, and the route directory is its folder.
+- **A folder's primary component shares its name:** `Table/Table.svelte`, `Menu/Menu.svelte`.
+- **Qualifiers go after the parent:** `ArticleAdminListView`, `RadioGroupItem`. Never `AdminArticleListView` or `RadioItem`.
+- **The same rule applies at every depth.** There's no size below which it stops.
 
-### `id` and `name`
+### Roles
 
-`id` and `name` attribute values use `kebab-case`. Keep them singular and descriptive: `id="event-session-form"`, `name="email-address"`.
+The role is the last word of a component's name:
 
-### Test hooks
+`Form`, `Field`, `Fieldset`, `List`, `Table`, `Row`, `Card`, `Detail`, `Summary`, `Header`, `Footer`, `Drawer`, `Modal`, `Search`, `Filter`, `Picker`, `Badge`, `Link`, `Queue`, `Board`, `Panel`, `Editor`, `Renderer`, `Figure`, `Bar`, `Path`, `Region`, `Matrix`, `Empty`, `Skeleton`
 
-Use a dedicated `data-testid` attribute for test selectors, so test hooks stay visually distinct from styling and behavior hooks. The value is `kebab-case`: `data-testid="user-account-card"`.
+Some roles have a precise meaning:
+
+- **`Form`** owns a `<form>` element, its action and its submit button. A component holding one input and its label is a **`Field`**. One grouping several inputs inside someone else's form is a **`Fieldset`**, and renders a real `<fieldset>`.
+- **`View`** is never a component. It's the view-model type a loader returns. The component that shows one is a `…Detail`, `…List` or similar.
+- **`Item`** is allowed only where the domain uses the word (`navigation_item`) and for primitives that are items of a parent (`MenuItem`, `AccordionItem`, `SelectItem`).
+
+Add a role only when none of these fits.
+
+### One concept, one component
+
+Before creating a component, search for one that already represents the concept, by name and by behavior. Reuse or extend it rather than building a parallel version under another parent. When a second module needs a component, promote it to coreui. Two concepts never share a name: because `tag` is a concept, a link to a topic is a `TopicLink`, not a `TopicTag`.
+
+### Props and callbacks
+
+- Props are `camelCase`, and boolean props name a state (`open`, not `isOpen`).
+- Callbacks are `on<Event>` (`onRemove`, `onDismiss`). Every bindable value has an `on<Value>Change` callback beside it (`onCheckedChange`, `onOpenChange`).
+- Text that names something (a label, a title, an accessible name) is a `string` prop. Text that is content is a snippet. An overlay's opener is always a `trigger` snippet.
 
 ---
 
 ## CSS
 
-### Class names — `kebab-case` with BEM
+### BEM, because there are no scoped styles
 
-Class names are `kebab-case`. For structured component styling, use **BEM** — Block, Element, Modifier:
-
-```
-block          .card
-block__element .card__title
-modifier       .card__title--highlighted
-```
+Components carry no `<style>` blocks and use no `:global`. Styles are plain stylesheets, so BEM is what keeps one component's rules off another's elements.
 
 ```css
-.event-session-card { }
-.event-session-card__title { }
-.event-session-card__title--highlighted { }
-.event-session-card--compact { }
+.inbound-receipt-card { }
+.inbound-receipt-card__supplier { }
+.inbound-receipt-card--compact { }
+.inbound-receipt-card__status--overdue { }
 ```
 
-The block name is singular and matches the concept it represents — ideally the same word as the component and the entity behind it. This is the holistic-consistency principle applied to CSS: `EventSessionCard.svelte` styles `.event-session-card`, which renders an `event_session`.
+- **Block:** the component's name in kebab case. `InboundReceiptCard` is `.inbound-receipt-card`. The class, the component and the table share one name.
+- **Element:** every styled element inside a component is `<block>__<part>`. Never a bare generic class such as `.icon`, `.body` or `.label`, which collides with other components and with application CSS.
+- **Modifier:** a variant, size or class-expressed state is `<block>--<modifier>`, or `<block>__<part>--<modifier>` when it styles one part.
+- **State from a library** (open, checked, highlighted) is a data attribute, never a class: `[data-state='open']`.
+
+### Selectors
+
+- Every selector names its own block, and every element it reaches has a class. `.article-card__dek p` would also hit every paragraph of a child component; give the element its own class instead.
+- A rule reaches into a child component only through that child's public classes: `.article-card__media .media-asset-figure__image`.
+
+### Stylesheets
+
+- **One stylesheet per concept folder** in a package, named after the folder: `InboundReceipt/inbound-receipt.css`.
+- **One stylesheet per block** beside a route, named after the block: `inbound-receipt-line-table.css`.
+- **A screen's root class** is its view-model type with `View` replaced by `Screen`: `InboundReceiptListView` → `.inbound-receipt-list-screen`. This keeps it from colliding with the component the screen renders.
+- **A layout's root class** is its route group: `.admin-layout`.
 
 ### Custom properties
 
-CSS custom properties are `kebab-case` with the leading `--`, namespaced by category:
-
-```css
-:root {
-  --color-primary: #2563eb;
-  --color-surface: #ffffff;
-  --space-small: 0.5rem;
-  --space-medium: 1rem;
-  --font-size-body: 1rem;
-}
-```
-
-### Scoped styles in Svelte
-
-Svelte scopes component styles automatically, which removes the need for BEM purely as a collision-avoidance tool. BEM remains useful within a component for expressing element and modifier *relationships* clearly — but for a small component, plain semantic `kebab-case` class names are sufficient. Reserve full BEM for components complex enough that the structure genuinely aids readability.
+Design tokens are named for the role they play: `--brand`, `--danger`, `--radius`, `--font-size-base`. An internal variable that isn't part of the theming surface starts with `--_` (`--_icon-rotate`), and application CSS never sets one.
 
 ---
 
-## The Cross-Cutting Rule
+## Copy keys
 
-Casing is the easy part — a linter can enforce it. The hard part, and the reason naming is one of Karlton's two hard problems, is **semantics**: choosing one true name for each concept and using it unchanged from the column to the type to the component to the label the user reads.
+A module's copy key is the module, then the full singular concept, then the key:
 
-Before introducing a new noun, check whether the concept already has a name elsewhere in the stack. One concept, one name, every layer. That is what holistic user experience means in practice — and it is the standard this document exists to protect.
+```
+logistic.inbound_receipt.title
+logistic.inbound_receipt.empty
+logistic.inbound_receipt.expected_at
+```
+
+- The concept segment is never shortened (`inbound_receipt`, not `receipt`).
+- A key that labels a column uses the column's name (`expected_at`).
+- Copy shared by every module has no module segment: `action.cancel`, `pagination.next`.
+- Copy that belongs to a row (a supplier's name) is looked up by field, table and id: `localText('name', 'supplier', supplier.id)`.
+
+Screens, components, manifests and seeds use the same full key.
