@@ -223,20 +223,17 @@ A component's name is built the same way at every depth:
 The parent concept comes first, then any qualifier, then the role. Each level of nesting extends the name of the level above it:
 
 ```
-InboundReceipt/                          a concept folder in the package
+InboundReceipt/
   InboundReceiptCard.svelte
-  InboundReceiptList.svelte
-  InboundReceiptSummary.svelte
-
-inbound-receipt/[id]/                    the detail route
-  +page.svelte
   InboundReceiptDetailHeader.svelte
-  InboundReceiptLineTable.svelte
-  InboundReceiptLineAddForm.svelte
-  InboundReceiptLineReceiveForm.svelte
+  InboundReceiptLine/
+    InboundReceiptLineTable.svelte
+    InboundReceiptLineAddForm.svelte
+    InboundReceiptLineReceiveForm.svelte
 ```
 
-- **Every concept gets a folder**, named after it. No flat component directories. A component bound to one route (it posts to that page's actions or builds its links) sits beside that route instead, and the route directory is its folder.
+- **Every concept gets a folder**, named after it. No flat component directories.
+- **The name doesn't depend on where the file lives.** A component in a package, in `$lib`, or colocated with the route that uses it follows the same grammar.
 - **A folder's primary component shares its name:** `Table/Table.svelte`, `Menu/Menu.svelte`.
 - **Qualifiers go after the parent:** `ArticleAdminListView`, `RadioGroupItem`. Never `AdminArticleListView` or `RadioItem`.
 - **The same rule applies at every depth.** There's no size below which it stops.
@@ -292,8 +289,7 @@ Components carry no `<style>` blocks and use no `:global`. Styles are plain styl
 
 ### Stylesheets
 
-- **One stylesheet per concept folder** in a package, named after the folder: `InboundReceipt/inbound-receipt.css`.
-- **One stylesheet per block** beside a route, named after the block: `inbound-receipt-line-table.css`.
+- **A stylesheet is named after what it styles:** a concept folder's stylesheet after the folder (`InboundReceipt/inbound-receipt.css`), a single block's after the block (`inbound-receipt-line-table.css`).
 - **A screen's root class** is its view-model type with `View` replaced by `Screen`: `InboundReceiptListView` → `.inbound-receipt-list-screen`. This keeps it from colliding with the component the screen renders.
 - **A layout's root class** is its route group: `.admin-layout`.
 
